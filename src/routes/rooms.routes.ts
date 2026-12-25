@@ -21,24 +21,29 @@ const CreateRoomSchema = z
 
 const RoomParamsSchema = z.object({ id: z.string() });
 
-function toRoomSummary(room: RoomRecord) {
+function toRoomSummary(room: RoomRecord, playersCount: number) {
 	return {
 		id: room.id,
 		name: room.name,
 		hasPassword: Boolean(room.password),
 		gameMode: room.gameMode,
-		playersCount: room.currentPlayersCount,
+		playersCount,
 		maxPlayers: room.maxPlayersCount,
 	};
 }
 
 export async function rooms(app: FastifyInstance, { roomManager }: { roomManager: RoomManager }) {
 	app.get("/", async () => {
-		const availableRooms = await prisma.rooms.findMany({
-			where: { currentPlayersCount: { lt: prisma.rooms.fields.maxPlayersCount } },
-		});
+		const savedRooms = await prisma.rooms.findMany();
+		const summaries = await Promise.all(
+			savedRooms.map(async (room) => {
+				const playersCount = await roomManager.countPlayers(room.id);
 
-		return { data: availableRooms.map(toRoomSummary) };
+				return playersCount === undefined ? null : toRoomSummary(room, playersCount);
+			}),
+		);
+
+		return { data: summaries.filter((room) => room !== null && room.playersCount < room.maxPlayers) };
 	});
 
 	app.post("/", async (req, res) => {
@@ -56,17 +61,17 @@ export async function rooms(app: FastifyInstance, { roomManager }: { roomManager
 
 		const { hostToken } = await roomManager.create({ id: room.id, name: room.name, gameMode: room.gameMode, maxPlayers: room.maxPlayersCount }, passwordHash);
 
-		return res.status(201).send({ data: toRoomSummary(room), hostToken });
+		return res.status(201).send({ data: toRoomSummary(room, 0), hostToken });
 	});
 
 	app.get("/:id", async (req) => {
 		const { id } = RoomParamsSchema.parse(req.params);
-		const room = await prisma.rooms.findUnique({ where: { id } });
+		const [room, playersCount] = await Promise.all([prisma.rooms.findUnique({ where: { id } }), roomManager.countPlayers(id)]);
 
-		if (!room) {
+		if (!room || playersCount === undefined) {
 			throw new AppError("ROOM_NOT_FOUND", "Sala não encontrada!");
 		}
 
-		return { data: toRoomSummary(room) };
+		return { data: toRoomSummary(room, playersCount) };
 	});
 }

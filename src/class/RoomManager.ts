@@ -27,6 +27,12 @@ export class RoomManager {
 		return room.getState();
 	}
 
+	async countPlayers(roomId: string) {
+		const room = await this.store.get(roomId);
+
+		return room?.getState().players.length;
+	}
+
 	async join(roomId: string, { nickname, password = "", hostToken }: JoinRequest) {
 		const room = await this.findRoom(roomId);
 		const { passwordHash } = room.access;

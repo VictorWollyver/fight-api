@@ -53,7 +53,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 ## Contrato (alvo)
 
-> Já implementado: HTTP, `room:join` e `room:state` (M13). **Os outros eventos ainda são proposta** e chegam até a M50. Por enquanto o `room:state` traz `{ id, name, gameMode, maxPlayers, hostId, players: [{ id, nickname }] }`, e o `playerToken` é devolvido mas só passa a ser aceito na M27.
+> Já implementado: HTTP, `room:join`, `room:leave` e `room:state` (M14). **Os outros eventos ainda são proposta** e chegam até a M50. Por enquanto o `room:state` traz `{ id, name, gameMode, maxPlayers, hostId, players: [{ id, nickname }] }`, e o `playerToken` é devolvido mas só passa a ser aceito na M27.
 
 ### HTTP
 
