@@ -22,6 +22,7 @@ O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `f
 - O PR diz o que mudou, como testar e o que ficou de fora.
 - Só está pronto quando o "Pronto quando" foi de fato verificado. Se não deu para verificar, diga.
 - Mudou um evento ou resposta? Atualize o contrato abaixo no mesmo PR e avise quem está no front.
+- Depois do merge, troque ⬜ por ✅ no título da milestone em `docs/MILESTONES.md`, com um commit no `main` do `fight`.
 - Quem abre o PR não aprova o próprio PR: o outro da dupla revisa.
 
 ## Comandos
