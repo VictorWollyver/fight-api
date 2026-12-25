@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
-import { prisma } from "../lib/prisma";
 import { z } from "zod";
-import { ok } from "assert";
+import { prisma } from "../lib/prisma";
 
 const CreateRoomSchema = z.object({
 	name: z.string({ message: "O nome da sala é obrigatório" }).min(1, { message: "Precisa ter pelo menos 1 caracter" }).max(20, { message: "Precisa ter pelo menos de 20 caracteres" }),
@@ -25,10 +24,10 @@ export async function rooms(app: FastifyInstance) {
 			});
 
 			res.send({ message: "Sucesso ao buscar salas!", data: response });
-		} catch (error: any) {
+		} catch (error: unknown) {
 			res.status(500).send({
 				message: "Erro inesperado ao buscar salas!",
-				error: error.message,
+				error: error instanceof Error ? error.message : undefined,
 			});
 			console.error(error);
 		}

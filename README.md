@@ -74,6 +74,8 @@ Não é preciso criar tabelas: a coleção nasce quando a primeira sala é criad
 | Comando | O que faz |
 |---|---|
 | `npm run dev` | Sobe a API e reinicia a cada alteração |
+| `npm run lint` | Confere o código, sem alterar nada |
+| `npm run format` | Corrige a formatação |
 | `npm run typecheck` | Confere os tipos |
 | `npm test` | Roda os testes, sem precisar de Mongo |
 | `npm run build` | Compila para `dist/` |

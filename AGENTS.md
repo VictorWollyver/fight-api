@@ -33,8 +33,11 @@ npm run dev           # precisa de .env com PORT=3001 e DATABASE_URL
 npm run typecheck
 npm test              # não precisa de Mongo nem abre porta
 npm run build && npm start
-npx biome check src   # tem erros antigos até a M05; não acrescente novos
+npm run lint          # só confere
+npm run format        # corrige formato e o que o Biome souber corrigir
 ```
+
+O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 ## Decisões
 
