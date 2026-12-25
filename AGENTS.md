@@ -1,0 +1,91 @@
+# AGENTS.md: fight-api
+
+Instruções para agentes de IA e pessoas que trabalham neste repositório.
+
+## O jogo
+
+FIGHT é uma disputa online de cliques, inspirada nos sites que medem cliques por segundo (CPS). Um jogador cria uma sala com nome e, se quiser, senha, manda o link para um amigo, e quem clicar mais no tempo da partida vence. Depois vêm regras configuráveis por sala e modos: tela inteira clicável, só uma zona pequena, e zona que muda de lugar.
+
+São dois repositórios:
+
+- `fight-api` (este): Fastify, Socket.IO, Prisma com MongoDB, Zod.
+- [`fight`](https://github.com/VictorWollyver/fight): o front em Next.js, com o design.
+
+## Entregas
+
+O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `fight`](https://github.com/VictorWollyver/fight/blob/develop/docs/MILESTONES.md). São 51 milestones pequenas, mais ideias futuras; aqui valem as marcadas como **API**. **Leia a milestone inteira antes de codar.**
+
+- Uma milestone = um PR = um repositório. Se precisar mexer nos dois, são duas milestones.
+- Branch `mXX-resumo` a partir de `develop`; PR para `develop` com título `[MXX] ...`. O `main` só recebe versões prontas para publicar.
+- Confira se as dependências já estão em `develop`. Se não estiverem, pare e avise.
+- Não aproveite o PR para refatorar o que a milestone não cita. Registre como milestone nova.
+- O PR diz o que mudou, como testar e o que ficou de fora.
+- Só está pronto quando o "Pronto quando" foi de fato verificado. Se não deu para verificar, diga.
+- Mudou um evento ou resposta? Atualize o contrato abaixo no mesmo PR e avise quem está no front.
+- Quem abre o PR não aprova o próprio PR: o outro da dupla revisa.
+
+## Comandos
+
+```bash
+npm ci
+npx prisma generate
+npm run dev           # precisa de .env com PORT=3001 e DATABASE_URL
+npx tsc --noEmit
+npx biome check src   # tem erros antigos até a M05; não acrescente novos
+```
+
+Até a M01, a API não inicia em Linux: `src/server.ts` importa `./class/player`, mas o arquivo é `Player.ts`. Testes chegam na M03.
+
+## Decisões
+
+- **O servidor decide tudo que vale ponto:** tempo, fase, contagem e vencedor. O cliente só informa a intenção.
+- **O que está acontecendo fica na memória; o que precisa durar fica no Mongo.** Jogadores, placar e fase vivem no `RoomManager`. O banco guarda os dados da sala (nome, hash da senha, modo, regras) e, no futuro, o histórico. Nunca duplique a contagem de jogadores no banco.
+- Consequência aceita: uma instância só, e reiniciar a API encerra as partidas. Escalar exigirá Redis, e isso não faz parte do plano atual.
+- As regras do jogo ficam em classes sem Fastify nem Socket.IO, com relógio injetável. Rotas e sockets só validam e chamam essas classes.
+- Todo dado que chega, HTTP ou socket, passa pelo Zod antes de ser usado.
+- Senha: só o hash é guardado. Senha e hash nunca saem em resposta, evento ou log.
+- Evento de sala vai para `io.to(roomId)`. `io.emit` atinge todo mundo e não deve ser usado.
+- `socket.id` muda a cada reconexão: não é identidade do jogador. Use `playerId`, que é público, e `playerToken`, que só o dono recebe.
+- Mensagens ao usuário em pt-BR; código em inglês; sem `any`.
+
+## Contrato (alvo)
+
+> **Proposta, ainda não implementada.** HTTP chega na M10, e os eventos entre a M13 e a M50. O código atual usa `join-room`, `click` e `ROUND_END`, que serão removidos.
+
+### HTTP
+
+| Rota | Resposta |
+|---|---|
+| `GET /rooms` | `{ data: RoomSummary[] }`, só salas com vaga |
+| `POST /rooms` | `201 { data: RoomSummary, hostToken }` |
+| `GET /rooms/:id` | `{ data: RoomSummary }` ou 404 |
+| `GET /health` | `{ ok: true }` |
+
+`RoomSummary` = `{ id, name, hasPassword, gameMode, playersCount, maxPlayers }`
+
+Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND` ou 409 `ROOM_FULL`.
+
+### Cliente para servidor
+
+| Evento | Dados | Observação |
+|---|---|---|
+| `room:join` | `{ roomId, nickname, password?, hostToken?, playerToken? }` | Responde `{ ok: true, playerId, playerToken, state }` ou `{ ok: false, code, message }` |
+| `room:leave` | nenhum | Fechar a aba tem o mesmo efeito, após o prazo de reconexão (M27) |
+| `room:config` | regras alteradas | Só o dono, só no lobby (M43) |
+| `player:ready` | `{ ready }` | Só no lobby |
+| `match:click` | `{ x?, y? }` | De 0 a 1, relativo à arena; usado a partir da M48 |
+
+### Servidor para a sala
+
+| Evento | Dados |
+|---|---|
+| `room:state` | Estado completo: `{ id, name, hostId, phase, gameMode, config, players: [{ id, nickname, ready, connected, score }] }` |
+| `match:countdown` | `{ remainingMs }` |
+| `match:start` | `{ durationMs }` |
+| `match:score` | `{ scores: { [playerId]: number }, remainingMs }`, até 10 por segundo |
+| `match:zone` | `{ x, y, width, height, nextInMs? }`, a partir da M48 |
+| `match:end` | `{ results: [{ playerId, clicks, cps }], winnerId }`, com `winnerId: null` em empate |
+
+Fases: `LOBBY → COUNTDOWN → PLAYING → FINISHED → LOBBY`.
+
+Envie tempo **restante**, nunca o horário: os relógios dos computadores são diferentes.
