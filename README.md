@@ -22,7 +22,7 @@ O `npm ci` também gera o cliente do Prisma.
 
 ### 3. Crie o seu banco
 
-Cada pessoa usa o próprio banco. Em [cloud.mongodb.com](https://cloud.mongodb.com):
+Cada pessoa usa o próprio banco. Não compartilhe: ao iniciar, a API apaga todas as salas que estiverem nele. Em [cloud.mongodb.com](https://cloud.mongodb.com):
 
 1. Crie uma conta e um cluster **gratuito** (Free, ou M0). Ele já vem com o replica set que o Prisma pede.
 2. Em **Database Access**, crie um usuário com senha e permissão de leitura e escrita. Prefira senha só com letras e números: símbolos como `@` e `/` precisam ser codificados na URL.
