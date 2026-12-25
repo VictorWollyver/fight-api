@@ -3,7 +3,7 @@ import fastifyIO from "fastify-socket.io";
 import cors from "@fastify/cors";
 
 import { rooms } from "./routes";
-import Player from "./class/player";
+import Player from "./class/Player";
 
 const app = fastify();
 
@@ -59,8 +59,8 @@ app.ready().then(() => {
 	});
 });
 
-const PORT = Number(process.env.PORT);
+const PORT = Number(process.env.PORT ?? 3001);
 
-app.listen({ port: PORT }).then(() => {
+app.listen({ port: PORT, host: "0.0.0.0" }).then(() => {
 	console.log(`Server running on port ${PORT}`);
 });

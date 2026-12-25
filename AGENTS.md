@@ -28,14 +28,14 @@ O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `f
 ## Comandos
 
 ```bash
-npm ci
-npx prisma generate
+npm ci                # já roda o prisma generate
 npm run dev           # precisa de .env com PORT=3001 e DATABASE_URL
-npx tsc --noEmit
+npm run typecheck
+npm run build && npm start
 npx biome check src   # tem erros antigos até a M05; não acrescente novos
 ```
 
-Até a M01, a API não inicia em Linux: `src/server.ts` importa `./class/player`, mas o arquivo é `Player.ts`. Testes chegam na M03.
+Testes chegam na M03.
 
 ## Decisões
 
