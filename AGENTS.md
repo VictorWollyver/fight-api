@@ -31,11 +31,10 @@ O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `f
 npm ci                # já roda o prisma generate
 npm run dev           # precisa de .env com PORT=3001 e DATABASE_URL
 npm run typecheck
+npm test              # não precisa de Mongo nem abre porta
 npm run build && npm start
 npx biome check src   # tem erros antigos até a M05; não acrescente novos
 ```
-
-Testes chegam na M03.
 
 ## Decisões
 
