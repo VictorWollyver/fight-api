@@ -5,7 +5,7 @@ const ana = { id: "p1", nickname: "Ana", token: "t-p1" };
 const bia = { id: "p2", nickname: "Bia", token: "t-p2" };
 const caio = { id: "p3", nickname: "Caio", token: "t-p3" };
 
-const publicPlayer = ({ id, nickname }: typeof ana) => ({ id, nickname });
+const publicPlayer = ({ id, nickname }: typeof ana) => ({ id, nickname, ready: false, score: 0 });
 
 let room: Room;
 
@@ -16,7 +16,7 @@ beforeEach(() => {
 describe("entrar", () => {
 	it("começa vazia e sem dono", () => {
 		expect(room.isEmpty).toBe(true);
-		expect(room.getState()).toEqual({ id: "r1", name: "Sala", gameMode: "CLASSIC", maxPlayers: 3, hostId: null, players: [] });
+		expect(room.getState()).toEqual({ id: "r1", name: "Sala", gameMode: "CLASSIC", maxPlayers: 3, phase: "LOBBY", hostId: null, players: [] });
 	});
 
 	it("o primeiro a entrar vira dono e continua sendo", () => {

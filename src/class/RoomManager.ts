@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../lib/errors";
 import { verifyPassword } from "../lib/password";
+import { MatchRunner, type Notify } from "./MatchRunner";
 import { Room, type RoomDetails } from "./Room";
 import type { RoomStore } from "./RoomStore";
+import { DEFAULT_TIMINGS, type MatchTimings } from "./match";
 
 export interface JoinRequest {
 	nickname: string;
@@ -10,15 +12,29 @@ export interface JoinRequest {
 	hostToken?: string;
 }
 
+export interface RoomManagerOptions {
+	notify?: Notify;
+	onRoomRemoved?: (roomId: string) => Promise<void>;
+	timings?: MatchTimings;
+}
+
 export const EMPTY_ROOM_TTL_MS = 60_000;
 
 export class RoomManager {
 	private readonly removalTimers = new Map<string, NodeJS.Timeout>();
 
+	private readonly matches: MatchRunner;
+	private readonly notify: Notify;
+	private readonly onRoomRemoved: (roomId: string) => Promise<void>;
+
 	constructor(
 		private readonly store: RoomStore,
-		private readonly onRoomRemoved: (roomId: string) => Promise<void> = async () => {},
-	) {}
+		{ notify = () => {}, onRoomRemoved = async () => {}, timings = DEFAULT_TIMINGS }: RoomManagerOptions = {},
+	) {
+		this.notify = notify;
+		this.onRoomRemoved = onRoomRemoved;
+		this.matches = new MatchRunner(store, notify, timings);
+	}
 
 	async create(details: RoomDetails, passwordHash: string | null) {
 		const hostToken = randomUUID();
@@ -66,6 +82,7 @@ export class RoomManager {
 
 		room.leave(playerId);
 		await this.store.save(room);
+		await this.matches.handleLeave(room);
 
 		if (room.isEmpty) {
 			this.scheduleRemoval(roomId);
@@ -74,8 +91,30 @@ export class RoomManager {
 		return room.getState();
 	}
 
+	async setReady(roomId: string, playerId: string, ready: boolean) {
+		const room = await this.findRoom(roomId);
+
+		room.setReady(playerId, ready);
+
+		if (room.canStart) {
+			await this.matches.start(room);
+			return;
+		}
+
+		await this.store.save(room);
+		this.notify(roomId, "room:state", room.getState());
+	}
+
+	async click(roomId: string, playerId: string) {
+		const room = await this.findRoom(roomId);
+
+		room.click(playerId);
+		await this.store.save(room);
+	}
+
 	async remove(roomId: string) {
 		this.cancelRemoval(roomId);
+		this.matches.stop(roomId);
 		await this.store.delete(roomId);
 		await this.onRoomRemoved(roomId);
 	}

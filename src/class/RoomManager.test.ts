@@ -14,7 +14,7 @@ beforeEach(async () => {
 
 describe("RoomManager", () => {
 	it("cria a sala vazia", async () => {
-		expect(await manager.getState("r1")).toEqual({ ...details, hostId: null, players: [] });
+		expect(await manager.getState("r1")).toEqual({ ...details, phase: "LOBBY", hostId: null, players: [] });
 	});
 
 	it("dá um id diferente para cada jogador", async () => {
@@ -113,7 +113,7 @@ describe("limpeza de sala vazia", () => {
 	beforeEach(async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		onRoomRemoved.mockClear();
-		manager = new RoomManager(new MemoryRoomStore(), onRoomRemoved);
+		manager = new RoomManager(new MemoryRoomStore(), { onRoomRemoved });
 		await manager.create(details, null);
 	});
 

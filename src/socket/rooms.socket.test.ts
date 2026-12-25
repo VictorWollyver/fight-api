@@ -240,3 +240,38 @@ describe("sair da sala", () => {
 		expect(await playersCount(roomId)).toBe(1);
 	});
 });
+
+describe("partida pelo socket", () => {
+	it("dois clientes jogam até o fim e recebem o mesmo resultado", async () => {
+		await app.close();
+		app = buildApp({ timings: { countdownMs: 50, durationMs: 300, finishedMs: 50, scoreIntervalMs: 50 } });
+		await app.listen({ port: 0, host: "127.0.0.1" });
+		const { roomId } = await createRoom();
+		const [ana, bia, outsider] = await Promise.all([connect(), connect(), connect()]);
+		const received = vi.fn();
+		outsider.onAny(received);
+		const anaJoined = await join(ana, { roomId, nickname: "Ana" });
+		await join(bia, { roomId, nickname: "Bia" });
+
+		const started = Promise.all([ana, bia].map((client) => new Promise((resolve) => client.once("match:start", resolve))));
+		const ended = Promise.all([ana, bia].map((client) => new Promise((resolve) => client.once("match:end", resolve))));
+
+		ana.emit("match:click");
+		(ana as Socket).emit("player:ready", { ready: "sim" });
+		ana.emit("player:ready", { ready: true });
+		bia.emit("player:ready", { ready: true });
+		await started;
+
+		for (let index = 0; index < 20; index++) {
+			ana.emit("match:click");
+			outsider.emit("match:click");
+		}
+
+		bia.emit("match:click");
+		const [anaResult, biaResult] = await ended;
+
+		expect(anaResult).toEqual(biaResult);
+		expect(anaResult).toMatchObject({ winnerId: anaJoined.ok && anaJoined.playerId, reason: "TIME_UP", results: [{ clicks: 20 }, { clicks: 1 }] });
+		expect(received).not.toHaveBeenCalled();
+	});
+});

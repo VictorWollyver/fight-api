@@ -53,7 +53,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 ## Contrato (alvo)
 
-> Já implementado: HTTP, `room:join`, `room:leave` e `room:state` (M14). **Os outros eventos ainda são proposta** e chegam até a M50. Por enquanto o `room:state` traz `{ id, name, gameMode, maxPlayers, hostId, players: [{ id, nickname }] }`, e o `playerToken` é devolvido mas só passa a ser aceito na M27.
+> Já implementado: HTTP, sala, pronto, partida e cliques (até a M25). Faltam `room:config`, `match:zone`, `config` e `connected`. O `playerToken` é devolvido, mas só passa a ser aceito na M27, e o `match:click` ainda ignora `x` e `y`.
 
 ### HTTP
 
@@ -66,7 +66,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 `RoomSummary` = `{ id, name, hasPassword, gameMode, playersCount, maxPlayers }`
 
-Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND`, 409 `ROOM_FULL`, 409 `NICKNAME_TAKEN` ou 409 `ALREADY_IN_ROOM`. Rota inexistente responde 404 `NOT_FOUND`, e falha inesperada, 500 `INTERNAL_ERROR`. Já implementado (M09): as rotas lançam `AppError`, e só `src/lib/errors.ts` monta a resposta.
+Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND`, 409 `ROOM_FULL`, 409 `NICKNAME_TAKEN`, 409 `ALREADY_IN_ROOM` ou 409 `MATCH_IN_PROGRESS`. Rota inexistente responde 404 `NOT_FOUND`, e falha inesperada, 500 `INTERNAL_ERROR`. Já implementado (M09): as rotas lançam `AppError`, e só `src/lib/errors.ts` monta a resposta.
 
 ### Cliente para servidor
 
@@ -87,8 +87,8 @@ Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`,
 | `match:start` | `{ durationMs }` |
 | `match:score` | `{ scores: { [playerId]: number }, remainingMs }`, até 10 por segundo |
 | `match:zone` | `{ x, y, width, height, nextInMs? }`, a partir da M48 |
-| `match:end` | `{ results: [{ playerId, clicks, cps }], winnerId }`, com `winnerId: null` em empate |
+| `match:end` | `{ results: [{ playerId, nickname, clicks, cps }], winnerId, reason }`, com `winnerId: null` em empate e `reason` igual a `TIME_UP` ou `PLAYER_LEFT` |
 
-Fases: `LOBBY → COUNTDOWN → PLAYING → FINISHED → LOBBY`.
+Fases: `LOBBY → COUNTDOWN → PLAYING → FINISHED → LOBBY`. O `FINISHED` dura 1 s e a sala volta sozinha ao lobby; a revanche é um novo `player:ready`.
 
 Envie tempo **restante**, nunca o horário: os relógios dos computadores são diferentes.
