@@ -82,7 +82,7 @@ describe("POST /rooms", () => {
 		const response = await create({ name: "a".repeat(20), password: null, privacyRoom: "PUBLIC" });
 
 		expect(response.statusCode).toBe(201);
-		expect(response.json()).toEqual({ data: summary });
+		expect(response.json()).toEqual({ data: summary, hostToken: expect.any(String) });
 	});
 });
 
