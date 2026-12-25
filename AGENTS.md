@@ -13,11 +13,11 @@ São dois repositórios:
 
 ## Entregas
 
-O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `fight`](https://github.com/VictorWollyver/fight/blob/develop/docs/MILESTONES.md). São 51 milestones pequenas, mais ideias futuras; aqui valem as marcadas como **API**. **Leia a milestone inteira antes de codar.**
+O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `fight`](https://github.com/VictorWollyver/fight/blob/main/docs/MILESTONES.md). São 51 milestones pequenas, mais ideias futuras; aqui valem as marcadas como **API**. **Leia a milestone inteira antes de codar.**
 
 - Uma milestone = um PR = um repositório. Se precisar mexer nos dois, são duas milestones.
-- Branch `mXX-resumo` a partir de `develop`; PR para `develop` com título `[MXX] ...`. O `main` só recebe versões prontas para publicar.
-- Confira se as dependências já estão em `develop`. Se não estiverem, pare e avise.
+- Branch `mXX-resumo` a partir de `main`; PR para `main` com título `[MXX] ...`. A branch `develop` é antiga e não é mais usada.
+- Confira se as dependências já estão em `main`. Se não estiverem, pare e avise.
 - Não aproveite o PR para refatorar o que a milestone não cita. Registre como milestone nova.
 - O PR diz o que mudou, como testar e o que ficou de fora.
 - Só está pronto quando o "Pronto quando" foi de fato verificado. Se não deu para verificar, diga.
@@ -40,7 +40,7 @@ Até a M01, a API não inicia em Linux: `src/server.ts` importa `./class/player`
 
 - **O servidor decide tudo que vale ponto:** tempo, fase, contagem e vencedor. O cliente só informa a intenção.
 - **O que está acontecendo fica na memória; o que precisa durar fica no Mongo.** Jogadores, placar e fase vivem no `RoomManager`. O banco guarda os dados da sala (nome, hash da senha, modo, regras) e, no futuro, o histórico. Nunca duplique a contagem de jogadores no banco.
-- Consequência aceita: uma instância só, e reiniciar a API encerra as partidas. Escalar exigirá Redis, e isso não faz parte do plano atual.
+- Consequência aceita: uma instância só, e reiniciar a API encerra as partidas. Redis resolve as duas coisas e está previsto na M57, depois do MVP; por isso o acesso às salas passa pela interface `RoomStore`. Não o adicione antes sem a dupla decidir.
 - As regras do jogo ficam em classes sem Fastify nem Socket.IO, com relógio injetável. Rotas e sockets só validam e chamam essas classes.
 - Todo dado que chega, HTTP ou socket, passa pelo Zod antes de ser usado.
 - Senha: só o hash é guardado. Senha e hash nunca saem em resposta, evento ou log.
