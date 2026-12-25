@@ -14,5 +14,5 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src", "fastify-socket.io.d.ts"]
+  "include": ["src"]
 }
