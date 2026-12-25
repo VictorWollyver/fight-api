@@ -2,11 +2,12 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app";
 
-const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }));
+const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), fields: { maxPlayersCount: "campo-max" } }));
 
 vi.mock("../lib/prisma", () => ({ prisma: { rooms: db } }));
 
-const room = { id: "r1", name: "Sala", password: "", privacyRoom: "PUBLIC", gameMode: "CLASSIC", maxPlayersCount: 2, currentPlayersCount: 1 };
+const room = { id: "r1", name: "Sala", password: "segredo", privacyRoom: "PRIVATE", gameMode: "CLASSIC", maxPlayersCount: 2, currentPlayersCount: 1 };
+const summary = { id: "r1", name: "Sala", hasPassword: true, gameMode: "CLASSIC", playersCount: 1, maxPlayers: 2 };
 
 let app: FastifyInstance;
 
@@ -17,8 +18,41 @@ beforeEach(() => {
 
 afterEach(() => app.close());
 
-describe("POST /rooms/create", () => {
-	const create = (payload?: object) => app.inject({ method: "POST", url: "/rooms/create", payload });
+describe("GET /rooms", () => {
+	it("lista só salas com vaga, em resumo", async () => {
+		db.findMany.mockResolvedValue([room, { ...room, id: "r2", password: "", privacyRoom: "PUBLIC" }]);
+
+		const response = await app.inject({ method: "GET", url: "/rooms" });
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toEqual({ data: [summary, { ...summary, id: "r2", hasPassword: false }] });
+		expect(db.findMany).toHaveBeenCalledWith({ where: { currentPlayersCount: { lt: "campo-max" } } });
+	});
+});
+
+describe("GET /rooms/:id", () => {
+	it("devolve o resumo da sala", async () => {
+		db.findUnique.mockResolvedValue(room);
+
+		const response = await app.inject({ method: "GET", url: "/rooms/r1" });
+
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toEqual({ data: summary });
+		expect(db.findUnique).toHaveBeenCalledWith({ where: { id: "r1" } });
+	});
+
+	it("responde 404 para sala inexistente", async () => {
+		db.findUnique.mockResolvedValue(null);
+
+		const response = await app.inject({ method: "GET", url: "/rooms/nao-existe" });
+
+		expect(response.statusCode).toBe(404);
+		expect(response.json()).toEqual({ code: "ROOM_NOT_FOUND", message: "Sala não encontrada!" });
+	});
+});
+
+describe("POST /rooms", () => {
+	const create = (payload?: object) => app.inject({ method: "POST", url: "/rooms", payload });
 
 	it.each([
 		["body ausente", undefined, "Informe os dados da sala"],
@@ -35,7 +69,7 @@ describe("POST /rooms/create", () => {
 	});
 
 	it("recusa JSON quebrado", async () => {
-		const response = await app.inject({ method: "POST", url: "/rooms/create", headers: { "content-type": "application/json" }, payload: "{" });
+		const response = await app.inject({ method: "POST", url: "/rooms", headers: { "content-type": "application/json" }, payload: "{" });
 
 		expect(response.statusCode).toBe(400);
 		expect(response.json()).toEqual({ code: "INVALID_INPUT", message: "Requisição inválida!" });
@@ -46,56 +80,8 @@ describe("POST /rooms/create", () => {
 
 		const response = await create({ name: "a".repeat(20), password: null, privacyRoom: "PUBLIC" });
 
-		expect(response.statusCode).toBe(200);
-		expect(response.json()).toEqual({ message: "Sala criada com sucesso!", data: room });
-	});
-});
-
-describe("sala inexistente", () => {
-	it.each([
-		["GET", "/rooms/getRoomById/nao-existe"],
-		["POST", "/rooms/joinRoomById/nao-existe"],
-		["POST", "/rooms/leaveRoomById/nao-existe"],
-	] as const)("%s %s responde 404", async (method, url) => {
-		db.findUnique.mockResolvedValue(null);
-
-		const response = await app.inject({ method, url });
-
-		expect(response.statusCode).toBe(404);
-		expect(response.json()).toEqual({ code: "ROOM_NOT_FOUND", message: "Sala não encontrada!" });
-		expect(db.update).not.toHaveBeenCalled();
-	});
-});
-
-describe("POST /rooms/joinRoomById/:id", () => {
-	const join = () => app.inject({ method: "POST", url: "/rooms/joinRoomById/r1" });
-
-	it("entra na sala pública com vaga", async () => {
-		db.findUnique.mockResolvedValue(room);
-
-		const response = await join();
-
-		expect(response.statusCode).toBe(200);
-		expect(db.update).toHaveBeenCalledWith({ where: { id: "r1" }, data: { currentPlayersCount: 2 } });
-	});
-
-	it("recusa sala cheia com 409", async () => {
-		db.findUnique.mockResolvedValue({ ...room, currentPlayersCount: 2 });
-
-		const response = await join();
-
-		expect(response.statusCode).toBe(409);
-		expect(response.json()).toEqual({ code: "ROOM_FULL", message: "Sala cheia!" });
-	});
-
-	it("recusa sala privada com 401", async () => {
-		db.findUnique.mockResolvedValue({ ...room, privacyRoom: "PRIVATE" });
-
-		const response = await join();
-
-		expect(response.statusCode).toBe(401);
-		expect(response.json()).toEqual({ code: "WRONG_PASSWORD", message: "Sala privada!" });
-		expect(db.update).not.toHaveBeenCalled();
+		expect(response.statusCode).toBe(201);
+		expect(response.json()).toEqual({ data: summary });
 	});
 });
 
