@@ -57,7 +57,7 @@ export async function rooms(app: FastifyInstance) {
 			});
 		} catch (error: unknown) {
 			if (error instanceof z.ZodError) {
-				res.status(400).send({ message: error.errors[0].message });
+				res.status(400).send({ message: error.issues[0].message });
 			}
 
 			if (error instanceof Error) {
