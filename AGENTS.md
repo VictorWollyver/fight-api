@@ -43,7 +43,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 - **O servidor decide tudo que vale ponto:** tempo, fase, contagem e vencedor. O cliente só informa a intenção.
 - **O que está acontecendo fica na memória; o que precisa durar fica no Mongo.** Jogadores, placar e fase vivem no `RoomManager`. O banco guarda os dados da sala (nome, hash da senha, modo, regras) e, no futuro, o histórico. Nunca duplique a contagem de jogadores no banco.
-- Consequência aceita: uma instância só, e reiniciar a API encerra as partidas. Redis resolve as duas coisas e ficou decidido como a última milestone (M57); por isso o acesso às salas passa pela interface `RoomStore`. Não o adicione antes disso.
+- Consequência aceita: uma instância só, e reiniciar a API encerra as partidas. Ao iniciar, ela apaga todas as salas do banco, e sala vazia some após 60 s. Redis resolve as duas coisas e ficou decidido como a última milestone (M57); por isso o acesso às salas passa pela interface `RoomStore`. Não o adicione antes disso.
 - As regras do jogo ficam em classes sem Fastify nem Socket.IO, com relógio injetável. Rotas e sockets só validam e chamam essas classes.
 - Todo dado que chega, HTTP ou socket, passa pelo Zod antes de ser usado.
 - Senha: só o hash é guardado. Senha e hash nunca saem em resposta, evento ou log.

@@ -1,9 +1,13 @@
 import { buildApp } from "./app";
-
-const app = buildApp();
+import { deleteAllSavedRooms } from "./lib/saved-rooms";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
-app.listen({ port: PORT, host: "0.0.0.0" }).then(() => {
+async function start() {
+	await deleteAllSavedRooms();
+	await buildApp().listen({ port: PORT, host: "0.0.0.0" });
+
 	console.log(`Server running on port ${PORT}`);
-});
+}
+
+start();

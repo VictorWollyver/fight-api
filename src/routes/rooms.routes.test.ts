@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app";
 import { hashPassword, verifyPassword } from "../lib/password";
 
-const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() }));
+const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() }));
 
 vi.mock("../lib/prisma", () => ({ prisma: { rooms: db } }));
 
@@ -99,6 +99,25 @@ describe("POST /rooms", () => {
 
 		expect(response.statusCode).toBe(201);
 		expect(response.json()).toEqual({ data: summary, hostToken: expect.any(String) });
+	});
+});
+
+describe("sala vazia", () => {
+	it("some da memória e do banco depois de 60 s", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+		try {
+			await openRoom(room);
+			db.findUnique.mockResolvedValue(room);
+			await vi.advanceTimersByTimeAsync(60_000);
+
+			const response = await app.inject({ method: "GET", url: "/rooms/r1" });
+
+			expect(response.statusCode).toBe(404);
+			expect(db.deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { id: "r1" } });
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

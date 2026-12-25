@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "../lib/password";
-import { RoomManager } from "./RoomManager";
+import { EMPTY_ROOM_TTL_MS, RoomManager } from "./RoomManager";
 import { MemoryRoomStore } from "./RoomStore";
 
 const details = { id: "r1", name: "Sala", gameMode: "CLASSIC", maxPlayers: 2 } as const;
@@ -103,5 +103,81 @@ describe("sala com senha", () => {
 
 	it("hostToken errado não dispensa a senha", async () => {
 		await expect(manager.join("privada", { nickname: "Ana", hostToken: "outro" })).rejects.toMatchObject({ code: "WRONG_PASSWORD" });
+	});
+});
+
+describe("limpeza de sala vazia", () => {
+	const onRoomRemoved = vi.fn(async () => {});
+	const exists = async (roomId = "r1") => (await manager.countPlayers(roomId)) !== undefined;
+
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		onRoomRemoved.mockClear();
+		manager = new RoomManager(new MemoryRoomStore(), onRoomRemoved);
+		await manager.create(details, null);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("remove a sala em que ninguém entrou, só depois de 60 s", async () => {
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS - 1);
+		expect(await exists()).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(EMPTY_ROOM_TTL_MS).toBe(60_000);
+		expect(await exists()).toBe(false);
+		expect(onRoomRemoved).toHaveBeenCalledExactlyOnceWith("r1");
+	});
+
+	it("não remove enquanto houver alguém", async () => {
+		const ana = await manager.join("r1", { nickname: "Ana" });
+		await manager.join("r1", { nickname: "Bia" });
+		await manager.leave("r1", ana.playerId);
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS * 10);
+
+		expect(await exists()).toBe(true);
+		expect(onRoomRemoved).not.toHaveBeenCalled();
+	});
+
+	it("conta os 60 s a partir da saída do último", async () => {
+		const ana = await manager.join("r1", { nickname: "Ana" });
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS);
+		await manager.leave("r1", ana.playerId);
+
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS - 1);
+		expect(await exists()).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await exists()).toBe(false);
+	});
+
+	it("voltar a tempo salva a sala", async () => {
+		const ana = await manager.join("r1", { nickname: "Ana" });
+		await manager.leave("r1", ana.playerId);
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS - 1);
+		await manager.join("r1", { nickname: "Ana" });
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS);
+
+		expect(await exists()).toBe(true);
+	});
+
+	it("errar a senha não adia a remoção", async () => {
+		await manager.create({ ...details, id: "privada" }, await hashPassword("segredo"));
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS - 1);
+		await expect(manager.join("privada", { nickname: "Ana", password: "errada" })).rejects.toMatchObject({ code: "WRONG_PASSWORD" });
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(await exists("privada")).toBe(false);
+	});
+
+	it("sala removida durante a conferência da senha não volta", async () => {
+		await manager.create({ ...details, id: "privada" }, await hashPassword("segredo"));
+		const joining = manager.join("privada", { nickname: "Ana", password: "segredo" });
+		await vi.advanceTimersByTimeAsync(EMPTY_ROOM_TTL_MS);
+
+		await expect(joining).rejects.toMatchObject({ code: "ROOM_NOT_FOUND" });
+		expect(await exists("privada")).toBe(false);
 	});
 });
