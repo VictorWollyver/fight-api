@@ -66,7 +66,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 `RoomSummary` = `{ id, name, hasPassword, gameMode, playersCount, maxPlayers }`
 
-Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND` ou 409 `ROOM_FULL`. Rota inexistente responde 404 `NOT_FOUND`, e falha inesperada, 500 `INTERNAL_ERROR`. Já implementado (M09): as rotas lançam `AppError`, e só `src/lib/errors.ts` monta a resposta.
+Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND`, 409 `ROOM_FULL` ou 409 `NICKNAME_TAKEN`. Rota inexistente responde 404 `NOT_FOUND`, e falha inesperada, 500 `INTERNAL_ERROR`. Já implementado (M09): as rotas lançam `AppError`, e só `src/lib/errors.ts` monta a resposta.
 
 ### Cliente para servidor
 
