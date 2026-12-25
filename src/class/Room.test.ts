@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Room } from "./Room";
 
-const ana = { id: "p1", nickname: "Ana" };
-const bia = { id: "p2", nickname: "Bia" };
-const caio = { id: "p3", nickname: "Caio" };
+const ana = { id: "p1", nickname: "Ana", token: "t-p1" };
+const bia = { id: "p2", nickname: "Bia", token: "t-p2" };
+const caio = { id: "p3", nickname: "Caio", token: "t-p3" };
+
+const publicPlayer = ({ id, nickname }: typeof ana) => ({ id, nickname });
 
 let room: Room;
 
 beforeEach(() => {
-	room = new Room({ id: "r1", name: "Sala", gameMode: "CLASSIC", maxPlayers: 3 });
+	room = new Room({ id: "r1", name: "Sala", gameMode: "CLASSIC", maxPlayers: 3 }, { hostToken: "h1", passwordHash: null });
 });
 
 describe("entrar", () => {
@@ -21,7 +23,14 @@ describe("entrar", () => {
 		room.join(ana);
 		room.join(bia);
 
-		expect(room.getState()).toMatchObject({ hostId: "p1", players: [ana, bia] });
+		expect(room.getState()).toMatchObject({ hostId: "p1", players: [publicPlayer(ana), publicPlayer(bia)] });
+	});
+
+	it("quem entra como dono assume mesmo se não for o primeiro", () => {
+		room.join(bia);
+		room.join(ana, { asHost: true });
+
+		expect(room.getState().hostId).toBe("p1");
 	});
 
 	it("recusa quando está cheia e não altera a sala", () => {
@@ -30,21 +39,21 @@ describe("entrar", () => {
 		room.join(caio);
 
 		expect(room.isFull).toBe(true);
-		expect(() => room.join({ id: "p4", nickname: "Davi" })).toThrow(expect.objectContaining({ code: "ROOM_FULL" }));
-		expect(room.getState().players).toEqual([ana, bia, caio]);
+		expect(() => room.join({ id: "p4", nickname: "Davi", token: "t-p4" })).toThrow(expect.objectContaining({ code: "ROOM_FULL" }));
+		expect(room.getState().players).toEqual([publicPlayer(ana), publicPlayer(bia), publicPlayer(caio)]);
 	});
 
 	it.each(["Ana", "ANA", "  ana "])("recusa nickname repetido: '%s'", (nickname) => {
 		room.join(ana);
 
-		expect(() => room.join({ id: "p2", nickname })).toThrow(expect.objectContaining({ code: "NICKNAME_TAKEN" }));
-		expect(room.getState().players).toEqual([ana]);
+		expect(() => room.join({ id: "p2", nickname, token: "t-p2" })).toThrow(expect.objectContaining({ code: "NICKNAME_TAKEN" }));
+		expect(room.getState().players).toEqual([publicPlayer(ana)]);
 	});
 
 	it("tira os espaços das pontas do nickname", () => {
-		room.join({ id: "p1", nickname: "  Ana  " });
+		room.join({ id: "p1", nickname: "  Ana  ", token: "t-p1" });
 
-		expect(room.getState().players).toEqual([ana]);
+		expect(room.getState().players).toEqual([publicPlayer(ana)]);
 	});
 });
 
@@ -54,7 +63,7 @@ describe("sair", () => {
 		room.join(bia);
 		room.join(caio);
 		room.leave("p2");
-		room.join({ id: "p4", nickname: "Bia" });
+		room.join({ id: "p4", nickname: "Bia", token: "t-p4" });
 
 		expect(room.getState().players.map((player) => player.id)).toEqual(["p1", "p3", "p4"]);
 	});
@@ -82,7 +91,7 @@ describe("sair", () => {
 		room.leave("p1");
 		room.leave("p1");
 
-		expect(room.getState()).toMatchObject({ hostId: "p2", players: [bia] });
+		expect(room.getState()).toMatchObject({ hostId: "p2", players: [publicPlayer(bia)] });
 	});
 
 	it("fica sem dono quando esvazia, e o próximo a entrar assume", () => {
@@ -104,5 +113,5 @@ it("alterar o estado devolvido não altera a sala", () => {
 	state.players[0].nickname = "Outro";
 	state.players.pop();
 
-	expect(room.getState().players).toEqual([ana]);
+	expect(room.getState().players).toEqual([publicPlayer(ana)]);
 });

@@ -1,16 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../lib/errors";
+import { verifyPassword } from "../lib/password";
 import { Room, type RoomDetails } from "./Room";
 import type { RoomStore } from "./RoomStore";
+
+export interface JoinRequest {
+	nickname: string;
+	password?: string;
+	hostToken?: string;
+}
 
 export class RoomManager {
 	constructor(private readonly store: RoomStore) {}
 
-	async create(details: RoomDetails) {
-		const room = new Room(details);
+	async create(details: RoomDetails, passwordHash: string | null) {
+		const hostToken = randomUUID();
+		const room = new Room(details, { hostToken, passwordHash });
 		await this.store.save(room);
 
-		return room.getState();
+		return { hostToken };
 	}
 
 	async getState(roomId: string) {
@@ -19,14 +27,22 @@ export class RoomManager {
 		return room.getState();
 	}
 
-	async join(roomId: string, nickname: string) {
+	async join(roomId: string, { nickname, password = "", hostToken }: JoinRequest) {
 		const room = await this.findRoom(roomId);
-		const playerId = randomUUID();
+		const { passwordHash } = room.access;
+		const asHost = hostToken === room.access.hostToken;
 
-		room.join({ id: playerId, nickname });
+		if (passwordHash && !asHost && !(await verifyPassword(password, passwordHash))) {
+			throw new AppError("WRONG_PASSWORD", "Senha incorreta!");
+		}
+
+		const playerId = randomUUID();
+		const playerToken = randomUUID();
+
+		room.join({ id: playerId, nickname, token: playerToken }, { asHost });
 		await this.store.save(room);
 
-		return { playerId, state: room.getState() };
+		return { playerId, playerToken, state: room.getState() };
 	}
 
 	async leave(roomId: string, playerId: string) {

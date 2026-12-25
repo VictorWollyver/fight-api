@@ -8,9 +8,20 @@ export interface RoomDetails {
 	maxPlayers: number;
 }
 
+export interface RoomAccess {
+	hostToken: string;
+	passwordHash: string | null;
+}
+
 export interface RoomPlayer {
 	id: string;
 	nickname: string;
+	token: string;
+}
+
+export interface RoomState extends RoomDetails {
+	hostId: string | null;
+	players: Pick<RoomPlayer, "id" | "nickname">[];
 }
 
 function normalizeNickname(nickname: string) {
@@ -21,7 +32,10 @@ export class Room {
 	private players: RoomPlayer[] = [];
 	private hostId: string | null = null;
 
-	constructor(private readonly details: RoomDetails) {}
+	constructor(
+		private readonly details: RoomDetails,
+		readonly access: RoomAccess,
+	) {}
 
 	get id() {
 		return this.details.id;
@@ -35,7 +49,7 @@ export class Room {
 		return this.players.length === 0;
 	}
 
-	join(player: RoomPlayer) {
+	join(player: RoomPlayer, { asHost = false } = {}) {
 		if (this.isFull) {
 			throw new AppError("ROOM_FULL", "Sala cheia!");
 		}
@@ -46,8 +60,11 @@ export class Room {
 			throw new AppError("NICKNAME_TAKEN", "Já existe alguém com esse nickname na sala!");
 		}
 
-		this.players.push({ id: player.id, nickname: player.nickname.trim() });
-		this.hostId ??= player.id;
+		this.players.push({ ...player, nickname: player.nickname.trim() });
+
+		if (asHost || !this.hostId) {
+			this.hostId = player.id;
+		}
 	}
 
 	leave(playerId: string) {
@@ -58,11 +75,11 @@ export class Room {
 		}
 	}
 
-	getState() {
+	getState(): RoomState {
 		return {
 			...this.details,
 			hostId: this.hostId,
-			players: this.players.map((player) => ({ ...player })),
+			players: this.players.map(({ id, nickname }) => ({ id, nickname })),
 		};
 	}
 }

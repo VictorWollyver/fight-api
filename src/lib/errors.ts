@@ -8,6 +8,7 @@ const STATUS_BY_CODE = {
 	NOT_FOUND: 404,
 	ROOM_FULL: 409,
 	NICKNAME_TAKEN: 409,
+	ALREADY_IN_ROOM: 409,
 	INTERNAL_ERROR: 500,
 } as const;
 
@@ -39,15 +40,21 @@ function toAppError(error: unknown) {
 	return new AppError("INTERNAL_ERROR", "Erro inesperado! Tente novamente.");
 }
 
+export function toErrorBody(error: unknown) {
+	const { code, message } = toAppError(error);
+
+	if (code === "INTERNAL_ERROR") {
+		console.error(error);
+	}
+
+	return { code, message };
+}
+
 export function registerErrorHandlers(app: FastifyInstance) {
 	app.setErrorHandler((error, _req, res) => {
-		const { code, message } = toAppError(error);
+		const body = toErrorBody(error);
 
-		if (code === "INTERNAL_ERROR") {
-			console.error(error);
-		}
-
-		return res.status(STATUS_BY_CODE[code]).send({ code, message });
+		return res.status(STATUS_BY_CODE[body.code]).send(body);
 	});
 
 	app.setNotFoundHandler((_req, res) => {

@@ -1,6 +1,7 @@
 import type { rooms as RoomRecord } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import type { RoomManager } from "../class/RoomManager";
 import { AppError } from "../lib/errors";
 import { hashPassword } from "../lib/password";
 import { prisma } from "../lib/prisma";
@@ -31,7 +32,7 @@ function toRoomSummary(room: RoomRecord) {
 	};
 }
 
-export async function rooms(app: FastifyInstance) {
+export async function rooms(app: FastifyInstance, { roomManager }: { roomManager: RoomManager }) {
 	app.get("/", async () => {
 		const availableRooms = await prisma.rooms.findMany({
 			where: { currentPlayersCount: { lt: prisma.rooms.fields.maxPlayersCount } },
@@ -43,15 +44,19 @@ export async function rooms(app: FastifyInstance) {
 	app.post("/", async (req, res) => {
 		const { name, password, privacyRoom } = CreateRoomSchema.parse(req.body);
 
+		const passwordHash = privacyRoom === "PRIVATE" && password ? await hashPassword(password) : null;
+
 		const room = await prisma.rooms.create({
 			data: {
 				name,
-				password: privacyRoom === "PRIVATE" && password ? await hashPassword(password) : null,
+				password: passwordHash,
 				privacyRoom,
 			},
 		});
 
-		return res.status(201).send({ data: toRoomSummary(room) });
+		const { hostToken } = await roomManager.create({ id: room.id, name: room.name, gameMode: room.gameMode, maxPlayers: room.maxPlayersCount }, passwordHash);
+
+		return res.status(201).send({ data: toRoomSummary(room), hostToken });
 	});
 
 	app.get("/:id", async (req) => {

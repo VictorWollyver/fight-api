@@ -31,7 +31,7 @@ O plano dos dois repositórios fica em um lugar só: [`docs/MILESTONES.md` do `f
 npm ci                # já roda o prisma generate
 npm run dev           # precisa de .env com PORT=3001 e DATABASE_URL
 npm run typecheck
-npm test              # não precisa de Mongo nem abre porta
+npm test              # não precisa de Mongo; os testes de socket usam uma porta livre local
 npm run build && npm start
 npm run lint          # só confere
 npm run format        # corrige formato e o que o Biome souber corrigir
@@ -53,7 +53,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 ## Contrato (alvo)
 
-> HTTP já implementado (M10), menos o `hostToken`, que chega na M13. **Os eventos ainda são proposta** e chegam entre a M13 e a M50. O código atual usa `join-room`, `click` e `ROUND_END`, que serão removidos.
+> Já implementado: HTTP, `room:join` e `room:state` (M13). **Os outros eventos ainda são proposta** e chegam até a M50. Por enquanto o `room:state` traz `{ id, name, gameMode, maxPlayers, hostId, players: [{ id, nickname }] }`, e o `playerToken` é devolvido mas só passa a ser aceito na M27.
 
 ### HTTP
 
@@ -66,7 +66,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 `RoomSummary` = `{ id, name, hasPassword, gameMode, playersCount, maxPlayers }`
 
-Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND`, 409 `ROOM_FULL` ou 409 `NICKNAME_TAKEN`. Rota inexistente responde 404 `NOT_FOUND`, e falha inesperada, 500 `INTERNAL_ERROR`. Já implementado (M09): as rotas lançam `AppError`, e só `src/lib/errors.ts` monta a resposta.
+Erro: `{ code, message }`, com status 400 `INVALID_INPUT`, 401 `WRONG_PASSWORD`, 404 `ROOM_NOT_FOUND`, 409 `ROOM_FULL`, 409 `NICKNAME_TAKEN` ou 409 `ALREADY_IN_ROOM`. Rota inexistente responde 404 `NOT_FOUND`, e falha inesperada, 500 `INTERNAL_ERROR`. Já implementado (M09): as rotas lançam `AppError`, e só `src/lib/errors.ts` monta a resposta.
 
 ### Cliente para servidor
 
