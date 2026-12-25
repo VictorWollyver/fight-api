@@ -1,9 +1,9 @@
+import cors from "@fastify/cors";
 import { fastify } from "fastify";
 import fastifyIO from "fastify-socket.io";
-import cors from "@fastify/cors";
 
+import type Player from "./class/Player";
 import { rooms } from "./routes";
-import Player from "./class/Player";
 
 export function buildApp() {
 	const app = fastify();

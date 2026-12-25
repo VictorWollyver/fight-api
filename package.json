@@ -8,7 +8,9 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "biome check src",
+    "format": "biome check --write src"
   },
   "keywords": [],
   "author": "",

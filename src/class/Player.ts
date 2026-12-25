@@ -9,9 +9,9 @@ export default class Player {
 		this.socketId = socketId;
 	}
 
-  getCount() {
-    return this.count;
-  }
+	getCount() {
+		return this.count;
+	}
 
 	increment() {
 		this.count++;
