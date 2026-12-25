@@ -7,13 +7,24 @@ import type { ClientToServerEvents, ServerToClientEvents } from "./events";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-vi.mock("../lib/prisma", () => ({
-	prisma: {
-		rooms: {
-			create: async ({ data }: { data: object }) => ({ id: crypto.randomUUID(), gameMode: "CLASSIC", maxPlayersCount: 2, currentPlayersCount: 1, ...data }),
+vi.mock("../lib/prisma", () => {
+	const saved: { id: string }[] = [];
+
+	return {
+		prisma: {
+			rooms: {
+				create: async ({ data }: { data: object }) => {
+					const room = { id: crypto.randomUUID(), gameMode: "CLASSIC", maxPlayersCount: 2, ...data };
+					saved.push(room);
+
+					return room;
+				},
+				findMany: async () => saved,
+				findUnique: async ({ where }: { where: { id: string } }) => saved.find((room) => room.id === where.id) ?? null,
+			},
 		},
-	},
-}));
+	};
+});
 
 let app: FastifyInstance;
 let clients: Client[];
@@ -52,6 +63,18 @@ async function createRoom(password?: string): Promise<{ roomId: string; hostToke
 }
 
 const join = (client: Client, payload: unknown) => client.timeout(3000).emitWithAck("room:join", payload);
+async function playersCount(roomId: string) {
+	const response = await app.inject({ method: "GET", url: `/rooms/${roomId}` });
+
+	return response.json().data.playersCount;
+}
+
+async function listedRooms(): Promise<string[]> {
+	const response = await app.inject({ method: "GET", url: "/rooms" });
+
+	return response.json().data.map((room: { id: string }) => room.id);
+}
+
 const nextState = (client: Client) => new Promise((resolve) => client.once("room:state", resolve));
 
 describe("room:join", () => {
@@ -137,5 +160,83 @@ describe("room:join", () => {
 		(ana as Socket).emit("room:join", { roomId, nickname: "Ana" });
 
 		expect(await join(ana, { roomId, nickname: "Ana" })).toMatchObject({ ok: true });
+	});
+});
+
+describe("sair da sala", () => {
+	async function fullRoom() {
+		const { roomId } = await createRoom();
+		const [ana, bia] = await Promise.all([connect(), connect()]);
+		await join(ana, { roomId, nickname: "Ana" });
+		const biaJoined = await join(bia, { roomId, nickname: "Bia" });
+
+		return { roomId, ana, bia, biaId: biaJoined.ok && biaJoined.playerId };
+	}
+
+	it("sala cheia sai da lista e volta quando abre vaga", async () => {
+		const { roomId, ana, bia } = await fullRoom();
+
+		expect(await playersCount(roomId)).toBe(2);
+		expect(await listedRooms()).not.toContain(roomId);
+
+		const update = nextState(bia);
+		ana.emit("room:leave");
+		await update;
+
+		expect(await playersCount(roomId)).toBe(1);
+		expect(await listedRooms()).toContain(roomId);
+	});
+
+	it("fechar a aba libera a vaga e passa o dono", async () => {
+		const { roomId, ana, bia, biaId } = await fullRoom();
+		const update = nextState(bia);
+		ana.disconnect();
+
+		expect(await update).toMatchObject({ hostId: biaId, players: [{ id: biaId, nickname: "Bia" }] });
+		expect(await playersCount(roomId)).toBe(1);
+	});
+
+	it("sair duas vezes e fechar a aba libera uma vaga só", async () => {
+		const { roomId, ana, bia } = await fullRoom();
+		const states = vi.fn();
+		bia.on("room:state", states);
+		ana.emit("room:leave");
+		ana.emit("room:leave");
+		ana.disconnect();
+
+		await vi.waitFor(async () => expect(await playersCount(roomId)).toBe(1));
+		await join(bia, {});
+
+		expect(await playersCount(roomId)).toBe(1);
+		expect(states).toHaveBeenCalledOnce();
+	});
+
+	it("quem saiu para de receber a sala e pode entrar de novo", async () => {
+		const { roomId, ana, bia } = await fullRoom();
+		const update = nextState(bia);
+		ana.emit("room:leave");
+		await update;
+		const received = vi.fn();
+		ana.on("room:state", received);
+		bia.emit("room:leave");
+		await vi.waitFor(async () => expect(await playersCount(roomId)).toBe(0));
+		expect(await join(ana, {})).toMatchObject({ ok: false });
+		expect(received).not.toHaveBeenCalled();
+
+		expect(await join(ana, { roomId, nickname: "Ana" })).toMatchObject({ ok: true });
+	});
+
+	it("fechar a aba no meio da entrada não prende a vaga", async () => {
+		const { roomId } = await createRoom("segredo");
+		const [ana, bia] = await Promise.all([connect(), connect()]);
+		await join(bia, { roomId, nickname: "Bia", password: "segredo" });
+		const states: number[] = [];
+		bia.on("room:state", (state) => states.push(state.players.length));
+		ana.emit("room:join", { roomId, nickname: "Ana", password: "segredo" }, () => {});
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		ana.disconnect();
+
+		await vi.waitFor(() => expect(states).toEqual([2, 1]));
+		expect(await playersCount(roomId)).toBe(1);
 	});
 });

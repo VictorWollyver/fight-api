@@ -18,33 +18,62 @@ const JoinSchema = z.object(
 
 export function registerRoomSocket(io: GameServer, roomManager: RoomManager) {
 	io.on("connection", (socket) => {
-		socket.on("room:join", async (payload, respond) => {
+		let queue = Promise.resolve();
+
+		function enqueue(task: () => Promise<void>) {
+			queue = queue.then(task).catch((error) => {
+				toErrorBody(error);
+			});
+		}
+
+		async function join(payload: unknown) {
+			const { roomId, ...access } = JoinSchema.parse(payload);
+
+			if (socket.data.session) {
+				throw new AppError("ALREADY_IN_ROOM", "Você já está em uma sala!");
+			}
+
+			const joined = await roomManager.join(roomId, access);
+
+			socket.data.session = { roomId, playerId: joined.playerId };
+			await socket.join(roomId);
+
+			return joined;
+		}
+
+		async function leave() {
+			const { session } = socket.data;
+
+			if (!session) {
+				return;
+			}
+
+			socket.data.session = undefined;
+			await socket.leave(session.roomId);
+
+			const state = await roomManager.leave(session.roomId, session.playerId);
+
+			io.to(session.roomId).emit("room:state", state);
+		}
+
+		socket.on("room:join", (payload, respond) => {
 			if (typeof respond !== "function") {
 				return;
 			}
 
-			try {
-				const { roomId, ...access } = JoinSchema.parse(payload);
-
-				if (socket.data.roomId) {
-					throw new AppError("ALREADY_IN_ROOM", "Você já está em uma sala!");
-				}
-
-				socket.data.roomId = roomId;
-
+			enqueue(async () => {
 				try {
-					const joined = await roomManager.join(roomId, access);
+					const joined = await join(payload);
 
-					await socket.join(roomId);
 					respond({ ok: true, ...joined });
-					io.to(roomId).emit("room:state", joined.state);
+					io.to(joined.state.id).emit("room:state", joined.state);
 				} catch (error) {
-					socket.data.roomId = undefined;
-					throw error;
+					respond({ ok: false, ...toErrorBody(error) });
 				}
-			} catch (error) {
-				respond({ ok: false, ...toErrorBody(error) });
-			}
+			});
 		});
+
+		socket.on("room:leave", () => enqueue(leave));
+		socket.on("disconnect", () => enqueue(leave));
 	});
 }

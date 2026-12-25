@@ -5,6 +5,7 @@ export type JoinResponse = { ok: true; playerId: string; playerToken: string; st
 
 export interface ClientToServerEvents {
 	"room:join": (payload: unknown, respond: (response: JoinResponse) => void) => void;
+	"room:leave": () => void;
 }
 
 export interface ServerToClientEvents {
@@ -12,5 +13,5 @@ export interface ServerToClientEvents {
 }
 
 export interface SocketData {
-	roomId?: string;
+	session?: { roomId: string; playerId: string };
 }

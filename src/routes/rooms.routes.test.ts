@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app";
 import { hashPassword, verifyPassword } from "../lib/password";
 
-const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), fields: { maxPlayersCount: "campo-max" } }));
+const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() }));
 
 vi.mock("../lib/prisma", () => ({ prisma: { rooms: db } }));
 
-const room = { id: "r1", name: "Sala", password: "segredo", privacyRoom: "PRIVATE", gameMode: "CLASSIC", maxPlayersCount: 2, currentPlayersCount: 1 };
-const summary = { id: "r1", name: "Sala", hasPassword: true, gameMode: "CLASSIC", playersCount: 1, maxPlayers: 2 };
+const room = { id: "r1", name: "Sala", password: "segredo", privacyRoom: "PRIVATE", gameMode: "CLASSIC", maxPlayersCount: 2 };
+const summary = { id: "r1", name: "Sala", hasPassword: true, gameMode: "CLASSIC", playersCount: 0, maxPlayers: 2 };
 
 let app: FastifyInstance;
 
@@ -19,20 +19,28 @@ beforeEach(() => {
 
 afterEach(() => app.close());
 
+async function openRoom(record: typeof room) {
+	db.create.mockResolvedValue(record);
+	await app.inject({ method: "POST", url: "/rooms", payload: { name: record.name, privacyRoom: "PUBLIC" } });
+}
+
 describe("GET /rooms", () => {
-	it("lista só salas com vaga, em resumo", async () => {
-		db.findMany.mockResolvedValue([room, { ...room, id: "r2", password: "", privacyRoom: "PUBLIC" }]);
+	it("lista em resumo só as salas que estão na memória", async () => {
+		const publicRoom = { ...room, id: "r2", password: "", privacyRoom: "PUBLIC" };
+		await openRoom(room);
+		await openRoom(publicRoom);
+		db.findMany.mockResolvedValue([room, publicRoom, { ...room, id: "de-antes-de-reiniciar" }]);
 
 		const response = await app.inject({ method: "GET", url: "/rooms" });
 
 		expect(response.statusCode).toBe(200);
 		expect(response.json()).toEqual({ data: [summary, { ...summary, id: "r2", hasPassword: false }] });
-		expect(db.findMany).toHaveBeenCalledWith({ where: { currentPlayersCount: { lt: "campo-max" } } });
 	});
 });
 
 describe("GET /rooms/:id", () => {
 	it("devolve o resumo da sala", async () => {
+		await openRoom(room);
 		db.findUnique.mockResolvedValue(room);
 
 		const response = await app.inject({ method: "GET", url: "/rooms/r1" });
@@ -40,6 +48,14 @@ describe("GET /rooms/:id", () => {
 		expect(response.statusCode).toBe(200);
 		expect(response.json()).toEqual({ data: summary });
 		expect(db.findUnique).toHaveBeenCalledWith({ where: { id: "r1" } });
+	});
+
+	it("responde 404 para sala que não está na memória", async () => {
+		db.findUnique.mockResolvedValue(room);
+
+		const response = await app.inject({ method: "GET", url: "/rooms/r1" });
+
+		expect(response.statusCode).toBe(404);
 	});
 
 	it("responde 404 para sala inexistente", async () => {
@@ -109,6 +125,7 @@ describe("senha da sala", () => {
 	it("não aparece em nenhuma resposta", async () => {
 		const password = await hashPassword("segredo");
 		const privateRoom = { ...room, password };
+		await openRoom(privateRoom);
 		db.findMany.mockResolvedValue([privateRoom]);
 		db.findUnique.mockResolvedValue(privateRoom);
 		db.create.mockResolvedValue(privateRoom);
