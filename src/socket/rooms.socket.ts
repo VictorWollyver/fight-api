@@ -16,6 +16,8 @@ const JoinSchema = z.object(
 	{ message: "Informe a sala e o nickname" },
 );
 
+const ReadySchema = z.object({ ready: z.boolean() });
+
 export function registerRoomSocket(io: GameServer, roomManager: RoomManager) {
 	io.on("connection", (socket) => {
 		let queue = Promise.resolve();
@@ -50,10 +52,24 @@ export function registerRoomSocket(io: GameServer, roomManager: RoomManager) {
 
 			socket.data.session = undefined;
 			await socket.leave(session.roomId);
+			await roomManager.leave(session.roomId, session.playerId);
+		}
 
-			const state = await roomManager.leave(session.roomId, session.playerId);
+		async function setReady(payload: unknown) {
+			const { ready } = ReadySchema.parse(payload);
+			const { session } = socket.data;
 
-			io.to(session.roomId).emit("room:state", state);
+			if (session) {
+				await roomManager.setReady(session.roomId, session.playerId, ready);
+			}
+		}
+
+		async function click() {
+			const { session } = socket.data;
+
+			if (session) {
+				await roomManager.click(session.roomId, session.playerId);
+			}
 		}
 
 		socket.on("room:join", (payload, respond) => {
@@ -74,6 +90,8 @@ export function registerRoomSocket(io: GameServer, roomManager: RoomManager) {
 		});
 
 		socket.on("room:leave", () => enqueue(leave));
+		socket.on("player:ready", (payload) => enqueue(() => setReady(payload)));
+		socket.on("match:click", () => enqueue(click));
 		socket.on("disconnect", () => enqueue(leave));
 	});
 }
