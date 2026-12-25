@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app";
+import { hashPassword, verifyPassword } from "../lib/password";
 
 const db = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), fields: { maxPlayersCount: "campo-max" } }));
 
@@ -82,6 +83,44 @@ describe("POST /rooms", () => {
 
 		expect(response.statusCode).toBe(201);
 		expect(response.json()).toEqual({ data: summary });
+	});
+});
+
+describe("senha da sala", () => {
+	it("guarda só o hash ao criar sala privada", async () => {
+		db.create.mockResolvedValue(room);
+
+		await app.inject({ method: "POST", url: "/rooms", payload: { name: "Sala", password: "segredo", privacyRoom: "PRIVATE" } });
+
+		const { password } = db.create.mock.calls[0][0].data;
+
+		expect(password).not.toContain("segredo");
+		expect(await verifyPassword("segredo", password)).toBe(true);
+	});
+
+	it("não guarda senha em sala pública", async () => {
+		db.create.mockResolvedValue(room);
+
+		await app.inject({ method: "POST", url: "/rooms", payload: { name: "Sala", password: "segredo", privacyRoom: "PUBLIC" } });
+
+		expect(db.create.mock.calls[0][0].data.password).toBeNull();
+	});
+
+	it("não aparece em nenhuma resposta", async () => {
+		const password = await hashPassword("segredo");
+		const privateRoom = { ...room, password };
+		db.findMany.mockResolvedValue([privateRoom]);
+		db.findUnique.mockResolvedValue(privateRoom);
+		db.create.mockResolvedValue(privateRoom);
+
+		const responses = await Promise.all([app.inject({ method: "GET", url: "/rooms" }), app.inject({ method: "GET", url: "/rooms/r1" }), app.inject({ method: "POST", url: "/rooms", payload: { name: "Sala", password: "segredo", privacyRoom: "PRIVATE" } })]);
+
+		for (const { body } of responses) {
+			expect(body).toContain('"hasPassword":true');
+			expect(body).not.toContain('"password"');
+			expect(body).not.toContain("segredo");
+			expect(body).not.toContain(password);
+		}
 	});
 });
 

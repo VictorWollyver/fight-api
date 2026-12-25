@@ -2,6 +2,7 @@ import type { rooms as RoomRecord } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AppError } from "../lib/errors";
+import { hashPassword } from "../lib/password";
 import { prisma } from "../lib/prisma";
 
 const CreateRoomSchema = z
@@ -45,7 +46,7 @@ export async function rooms(app: FastifyInstance) {
 		const room = await prisma.rooms.create({
 			data: {
 				name,
-				password: privacyRoom === "PRIVATE" ? password : "",
+				password: privacyRoom === "PRIVATE" && password ? await hashPassword(password) : null,
 				privacyRoom,
 			},
 		});
