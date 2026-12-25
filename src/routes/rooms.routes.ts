@@ -1,3 +1,4 @@
+import type { rooms as RoomRecord } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AppError } from "../lib/errors";
@@ -18,34 +19,30 @@ const CreateRoomSchema = z
 
 const RoomParamsSchema = z.object({ id: z.string() });
 
-async function findRoom(params: unknown) {
-	const { id } = RoomParamsSchema.parse(params);
-	const room = await prisma.rooms.findUnique({ where: { id } });
-
-	if (!room) {
-		throw new AppError("ROOM_NOT_FOUND", "Sala não encontrada!");
-	}
-
-	return room;
+function toRoomSummary(room: RoomRecord) {
+	return {
+		id: room.id,
+		name: room.name,
+		hasPassword: Boolean(room.password),
+		gameMode: room.gameMode,
+		playersCount: room.currentPlayersCount,
+		maxPlayers: room.maxPlayersCount,
+	};
 }
 
 export async function rooms(app: FastifyInstance) {
 	app.get("/", async () => {
-		const data = await prisma.rooms.findMany({
-			where: {
-				currentPlayersCount: {
-					lt: 2,
-				},
-			},
+		const availableRooms = await prisma.rooms.findMany({
+			where: { currentPlayersCount: { lt: prisma.rooms.fields.maxPlayersCount } },
 		});
 
-		return { message: "Sucesso ao buscar salas!", data };
+		return { data: availableRooms.map(toRoomSummary) };
 	});
 
-	app.post("/create", async (req) => {
+	app.post("/", async (req, res) => {
 		const { name, password, privacyRoom } = CreateRoomSchema.parse(req.body);
 
-		const data = await prisma.rooms.create({
+		const room = await prisma.rooms.create({
 			data: {
 				name,
 				password: privacyRoom === "PRIVATE" ? password : "",
@@ -53,46 +50,17 @@ export async function rooms(app: FastifyInstance) {
 			},
 		});
 
-		return { message: "Sala criada com sucesso!", data };
+		return res.status(201).send({ data: toRoomSummary(room) });
 	});
 
-	app.get("/getRoomById/:id", async (req) => {
-		const data = await findRoom(req.params);
+	app.get("/:id", async (req) => {
+		const { id } = RoomParamsSchema.parse(req.params);
+		const room = await prisma.rooms.findUnique({ where: { id } });
 
-		return { message: "Sala encontrada!", data };
-	});
-
-	app.post("/joinRoomById/:id", async (req) => {
-		const room = await findRoom(req.params);
-
-		if (room.currentPlayersCount === room.maxPlayersCount) {
-			throw new AppError("ROOM_FULL", "Sala cheia!");
+		if (!room) {
+			throw new AppError("ROOM_NOT_FOUND", "Sala não encontrada!");
 		}
 
-		if (room.privacyRoom === "PRIVATE") {
-			throw new AppError("WRONG_PASSWORD", "Sala privada!");
-		}
-
-		await prisma.rooms.update({
-			where: { id: room.id },
-			data: {
-				currentPlayersCount: room.currentPlayersCount + 1,
-			},
-		});
-
-		return { message: "Juntou a sala com sucesso!", data: room };
-	});
-
-	app.post("/leaveRoomById/:id", async (req) => {
-		const room = await findRoom(req.params);
-
-		await prisma.rooms.update({
-			where: { id: room.id },
-			data: {
-				currentPlayersCount: room.currentPlayersCount - 1,
-			},
-		});
-
-		return { message: "Saiu da sala com sucesso!" };
+		return { data: toRoomSummary(room) };
 	});
 }

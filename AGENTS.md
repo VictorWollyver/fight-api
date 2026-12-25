@@ -53,7 +53,7 @@ O CI roda lint, typecheck, testes e build em todo PR para `main`.
 
 ## Contrato (alvo)
 
-> **Proposta, ainda não implementada.** HTTP chega na M10, e os eventos entre a M13 e a M50. O código atual usa `join-room`, `click` e `ROUND_END`, que serão removidos.
+> HTTP já implementado (M10), menos o `hostToken`, que chega na M13. **Os eventos ainda são proposta** e chegam entre a M13 e a M50. O código atual usa `join-room`, `click` e `ROUND_END`, que serão removidos.
 
 ### HTTP
 
