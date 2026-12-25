@@ -1,153 +1,98 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { AppError } from "../lib/errors";
 import { prisma } from "../lib/prisma";
 
-const CreateRoomSchema = z.object({
-	name: z.string({ message: "O nome da sala é obrigatório" }).min(1, { message: "Precisa ter pelo menos 1 caracter" }).max(20, { message: "Precisa ter pelo menos de 20 caracteres" }),
-	password: z.string().optional().nullable(),
-	privacyRoom: z.enum(["PUBLIC", "PRIVATE"], {
-		message: "A propriedade 'privacyRoom' precisa ser 'PUBLIC' ou 'PRIVATE'",
-	}),
-});
+const CreateRoomSchema = z
+	.object(
+		{
+			name: z.string({ message: "O nome da sala é obrigatório" }).min(1, { message: "O nome precisa ter pelo menos 1 caractere" }).max(20, { message: "O nome pode ter no máximo 20 caracteres" }),
+			password: z.string({ message: "A senha precisa ser um texto" }).optional().nullable(),
+			privacyRoom: z.enum(["PUBLIC", "PRIVATE"], {
+				message: "A propriedade 'privacyRoom' precisa ser 'PUBLIC' ou 'PRIVATE'",
+			}),
+		},
+		{ message: "Informe os dados da sala" },
+	)
+	.refine((room) => room.privacyRoom === "PUBLIC" || room.password, { message: "É necessário informar a senha!" });
 
-type CreateRouteType = z.infer<typeof CreateRoomSchema>;
+const RoomParamsSchema = z.object({ id: z.string() });
+
+async function findRoom(params: unknown) {
+	const { id } = RoomParamsSchema.parse(params);
+	const room = await prisma.rooms.findUnique({ where: { id } });
+
+	if (!room) {
+		throw new AppError("ROOM_NOT_FOUND", "Sala não encontrada!");
+	}
+
+	return room;
+}
 
 export async function rooms(app: FastifyInstance) {
-	app.get("/", async (req, res) => {
-		try {
-			const response = await prisma.rooms.findMany({
-				where: {
-					currentPlayersCount: {
-						lt: 2,
-					},
+	app.get("/", async () => {
+		const data = await prisma.rooms.findMany({
+			where: {
+				currentPlayersCount: {
+					lt: 2,
 				},
-			});
+			},
+		});
 
-			res.send({ message: "Sucesso ao buscar salas!", data: response });
-		} catch (error: unknown) {
-			res.status(500).send({
-				message: "Erro inesperado ao buscar salas!",
-				error: error instanceof Error ? error.message : undefined,
-			});
-			console.error(error);
-		}
+		return { message: "Sucesso ao buscar salas!", data };
 	});
 
-	app.post("/create", async (req, res) => {
-		const { name, password, privacyRoom } = req.body as CreateRouteType;
+	app.post("/create", async (req) => {
+		const { name, password, privacyRoom } = CreateRoomSchema.parse(req.body);
 
-		try {
-			CreateRoomSchema.parse(req.body);
+		const data = await prisma.rooms.create({
+			data: {
+				name,
+				password: privacyRoom === "PRIVATE" ? password : "",
+				privacyRoom,
+			},
+		});
 
-			if (privacyRoom === "PRIVATE" && !password) {
-				throw new Error("É necessário informar a senha!");
-			}
-
-			const response = await prisma.rooms.create({
-				data: {
-					name: name,
-					password: privacyRoom === "PRIVATE" ? password : "",
-					privacyRoom: privacyRoom,
-				},
-			});
-
-			res.send({
-				message: "Sala criada com sucesso!",
-				data: response,
-			});
-		} catch (error: unknown) {
-			if (error instanceof z.ZodError) {
-				res.status(400).send({ message: error.issues[0].message });
-			}
-
-			if (error instanceof Error) {
-				res.status(400).send({
-					message: error.message,
-				});
-			}
-
-			res.status(500).send({ message: "Erro inesperado ao criar sala!", error: error });
-
-			console.error(error);
-		}
+		return { message: "Sala criada com sucesso!", data };
 	});
 
-	app.get("/getRoomById/:id", async (req, res) => {
-		const { id } = req.params as { id: string };
+	app.get("/getRoomById/:id", async (req) => {
+		const data = await findRoom(req.params);
 
-		try {
-			const response = await prisma.rooms.findUnique({ where: { id: id } });
-
-			res.send({
-				message: "Sala encontrada!",
-				data: response,
-			});
-		} catch (error: unknown) {
-			res.status(500).send({ message: "Erro inesperado ao criar sala!", error: error });
-		}
+		return { message: "Sala encontrada!", data };
 	});
 
-	app.post("/joinRoomById/:id", async (req, res) => {
-		const { id } = req.params as { id: string };
-		console.log(id);
+	app.post("/joinRoomById/:id", async (req) => {
+		const room = await findRoom(req.params);
 
-		try {
-			const response = await prisma.rooms.findUnique({ where: { id: id } });
-
-			if (!response) {
-				throw new Error("Sala não encontrada!");
-			}
-
-			if (response.currentPlayersCount === response.maxPlayersCount) {
-				throw new Error("Sala cheia!");
-			}
-
-			if (response.privacyRoom === "PUBLIC") {
-				await prisma.rooms.update({
-					where: { id: id },
-					data: {
-						currentPlayersCount: response.currentPlayersCount + 1,
-					},
-				});
-			}
-
-			if (response.privacyRoom === "PRIVATE") {
-				throw new Error("Sala privada!");
-			}
-
-			res.send({
-				message: "Juntou a sala com sucesso!",
-				data: response,
-			});
-		} catch (error: unknown) {
-			console.error(error);
-			res.status(500).send({ message: "Erro inesperado ao criar sala!", error: error });
+		if (room.currentPlayersCount === room.maxPlayersCount) {
+			throw new AppError("ROOM_FULL", "Sala cheia!");
 		}
+
+		if (room.privacyRoom === "PRIVATE") {
+			throw new AppError("WRONG_PASSWORD", "Sala privada!");
+		}
+
+		await prisma.rooms.update({
+			where: { id: room.id },
+			data: {
+				currentPlayersCount: room.currentPlayersCount + 1,
+			},
+		});
+
+		return { message: "Juntou a sala com sucesso!", data: room };
 	});
 
-	app.post("/leaveRoomById/:id", async (req, res) => {
-		const { id } = req.params as { id: string };
+	app.post("/leaveRoomById/:id", async (req) => {
+		const room = await findRoom(req.params);
 
-		try {
-			const response = await prisma.rooms.findUnique({ where: { id: id } });
+		await prisma.rooms.update({
+			where: { id: room.id },
+			data: {
+				currentPlayersCount: room.currentPlayersCount - 1,
+			},
+		});
 
-			if (!response) {
-				throw new Error("Sala não encontrada!");
-			}
-
-			await prisma.rooms.update({
-				where: { id: id },
-				data: {
-					currentPlayersCount: response.currentPlayersCount - 1,
-				},
-			});
-
-			res.send({
-				message: "Saiu da sala com sucesso!",
-			});
-		} catch (error: unknown) {
-			console.error(error);
-			res.status(500).send({ message: "Erro inesperado ao criar sala!", error: error });
-		}
+		return { message: "Saiu da sala com sucesso!" };
 	});
 }

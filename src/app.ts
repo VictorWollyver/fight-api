@@ -3,10 +3,13 @@ import { fastify } from "fastify";
 import { Server } from "socket.io";
 
 import type Player from "./class/Player";
+import { registerErrorHandlers } from "./lib/errors";
 import { rooms } from "./routes";
 
 export function buildApp() {
 	const app = fastify();
+
+	registerErrorHandlers(app);
 
 	app.register(cors, {
 		origin: "*",
